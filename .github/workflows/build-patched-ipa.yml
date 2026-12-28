@@ -1,0 +1,58 @@
+name: Build Patched AltStore Classic IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      device_udid:
+        description: 'Your iPad UDID (optional, embeds ALTDeviceID)'
+        required: false
+        default: ''
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout AltStore with Submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Patch AltSign for Apple Auth (-20970 / -29004)
+        run: |
+          cd AltSign
+          git fetch origin pull/68/head:pr-68 && git checkout pr-68 || true
+          cd ..
+
+      - name: Configure Info.plist (Version Bump & Device UDID)
+        run: |
+          PLIST="AltStore/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 2.3.5" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion 99" "$PLIST"
+          if [ -n "${{ github.event.inputs.device_udid }}" ]; then
+            /usr/libexec/PlistBuddy -c "Set :ALTDeviceID ${{ github.event.inputs.device_udid }}" "$PLIST" || \
+            /usr/libexec/PlistBuddy -c "Add :ALTDeviceID string ${{ github.event.inputs.device_udid }}" "$PLIST"
+          fi
+
+      - name: Build Unsigned AltStore.app
+        run: |
+          xcodebuild \
+            -workspace AltStore.xcworkspace \
+            -scheme AltStore \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/AltStore.app Payload/
+          zip -r AltStore-Patched.ipa Payload
+
+      - name: Upload Patched IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AltStore-Patched-IPA
+          path: AltStore-Patched.ipa
