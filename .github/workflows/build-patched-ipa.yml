@@ -10,11 +10,12 @@ on:
 
 jobs:
   build-ipa:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - name: Checkout AltStore with Submodules
         uses: actions/checkout@v4
         with:
+          ref: main
           submodules: recursive
 
       - name: Patch AltSign for Apple Auth (-20970 / -29004)
